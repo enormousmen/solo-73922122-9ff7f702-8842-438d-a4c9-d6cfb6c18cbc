@@ -180,6 +180,61 @@ def get_run(run_id: str):
         return run.public_state()
 
 
+def _usage_snapshot(run: Run) -> dict:
+    return run.usage.snapshot(
+        run.active_workers(),
+        current_batch=run.batch_index,
+        finished=run.finished,
+        window_seconds=run.verify_window_seconds,
+    )
+
+
+@app.get("/runs/{run_id}/report-usage")
+def get_report_usage(run_id: str):
+    """Per-worker report usage: adopted / pending / voided sample counts.
+
+    - ``adopted_samples`` （已采用）: samples of accepted dispatches whose
+      batch has committed;
+    - ``pending_samples`` （待提交）: samples of validated reports accepted for
+      the still-open batch, not yet committed;
+    - ``voided_samples`` （作废）: samples of valid reports answering a dispatch
+      that was superseded by a mid-batch reassignment (or arriving cross-batch
+      inside the post-commit verification window).  Those reports are still
+      rejected by ``/report`` with 409; only claimed, sample+gradient-verified
+      dispatches are counted, once per dispatch.
+
+    Also returns the open 30s verification windows and per-batch retained
+    totals.  Aliases: ``GET /runs/{id}/usage``,
+    ``GET /runs/{id}/report_usage``, ``GET /runs/{id}/worker-usage`` and
+    ``GET /runs/{id}/usage-report``.
+    """
+    run = _get_run(run_id)
+    with run.lock:
+        snapshot = _usage_snapshot(run)
+    snapshot["run_id"] = run.run_id
+    return snapshot
+
+
+@app.get("/runs/{run_id}/usage")
+def get_usage_alias(run_id: str):
+    return get_report_usage(run_id)
+
+
+@app.get("/runs/{run_id}/report_usage")
+def get_report_usage_underscore(run_id: str):
+    return get_report_usage(run_id)
+
+
+@app.get("/runs/{run_id}/worker-usage")
+def get_worker_usage_alias(run_id: str):
+    return get_report_usage(run_id)
+
+
+@app.get("/runs/{run_id}/usage-report")
+def get_usage_report_alias(run_id: str):
+    return get_report_usage(run_id)
+
+
 @app.post("/runs/{run_id}/assign")
 def assign(run_id: str, req: AssignRequest):
     """Return the lease (shard, worker, attempt, sample indices) for a worker.

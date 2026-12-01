@@ -23,3 +23,19 @@ services:
       COORDINATOR_URL: http://coordinator:8000
     command: ["python", "-m", "app.drill_client", "--base-url", "http://coordinator:8000"]
     restart: "no"
+
+  # Report-usage demo: per-worker adopted/pending/voided counts plus the
+  # cross-batch late report and retransmission transcript.  Exits 0 when all
+  # its assertions pass.  The coordinator keeps the product default
+  # REPORT_VERIFY_WINDOW_SECONDS=30; this demo replays inside the window and
+  # does not wait for closure (use --wait-close against a short-window server
+  # for the post-close rejection walkthrough).
+  usage-demo:
+    build: .
+    depends_on:
+      coordinator:
+        condition: service_healthy
+    environment:
+      COORDINATOR_URL: http://coordinator:8000
+    command: ["python", "-m", "app.usage_demo", "--base-url", "http://coordinator:8000"]
+    restart: "no"
